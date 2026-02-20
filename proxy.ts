@@ -31,12 +31,13 @@ export async function proxy(request: NextRequest) {
 
 	const isAuthPage = request.nextUrl.pathname.startsWith("/auth");
 	const isProtected = request.nextUrl.pathname.startsWith("/dashboard");
+	const isRoot = request.nextUrl.pathname === "/"
 
 	if (isProtected && !user) {
 		return NextResponse.redirect(new URL("/auth/signin", request.url));
 	}
 
-	if (isAuthPage && user) {
+	if ((isAuthPage || isRoot) && user) {
 		return NextResponse.redirect(new URL("/dashboard", request.url));
 	}
 
