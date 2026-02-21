@@ -10,7 +10,21 @@ export default async function DashboardPage() {
 	if (!user) redirect("/auth/signin");
 
 	// RLS handles user_id check
-	const { data: spaces } = await supabase.from("spaces").select("*");
+	const { data: spaces, error } = await supabase.from("spaces").select("*");
+	if (error) {
+		console.log(error);
+	}
 
+	if (spaces) {
+		for (let space of spaces) {
+			const { data: spacesDocs } = await supabase
+				.from("documents")
+				.select("space_id");
+			console.log(spacesDocs);
+			for (let doc in spacesDocs) {
+				console.log(doc["space_id"]);
+			}
+		}
+	}
 	return <DashboardClient initialSpaces={spaces || []} />;
 }
