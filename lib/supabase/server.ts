@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { Database } from "./supabase";
 
-export async function createClient() {
+export async function createServerSidePublishableClient() {
 	const cookieStore = await cookies();
 
 	return createServerClient<Database>(

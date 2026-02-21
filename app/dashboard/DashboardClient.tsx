@@ -17,7 +17,7 @@ import {
 import { useAuthStore } from "@/lib/stores/auth";
 import { signOut } from "@/app/actions/auth";
 import type { Tables } from "@/lib/supabase/supabase";
-import { createClient } from "@/lib/supabase/client";
+import { createPublishableBrowserClient } from "@/lib/supabase/client";
 
 type Space = Tables<"spaces">;
 type Document = Tables<"documents">;
@@ -71,7 +71,7 @@ export default function DashboardClient({ initialSpaces }: DashboardProps) {
 		let cancelled = false;
 		setDocsLoading(true);
 		setMessages([]);
-		const supabase = createClient();
+		const supabase = createPublishableBrowserClient();
 		supabase
 			.from("documents")
 			.select("*")
@@ -108,7 +108,7 @@ export default function DashboardClient({ initialSpaces }: DashboardProps) {
 	}
 
 	const refetchSpaces = async () => {
-		const supabase = createClient();
+		const supabase = createPublishableBrowserClient();
 		const { data } = await supabase
 			.from("spaces")
 			.select("*")
@@ -121,7 +121,7 @@ export default function DashboardClient({ initialSpaces }: DashboardProps) {
 		if (!name) return;
 		setCreating(true);
 		try {
-			const supabase = createClient();
+			const supabase = createPublishableBrowserClient();
 			const { data, error } = await supabase
 				.from("spaces")
 				.insert({ name })
@@ -448,7 +448,8 @@ export default function DashboardClient({ initialSpaces }: DashboardProps) {
 								</Text>
 								<Text size="2" color="gray">
 									Upload PDFs to start chatting with them in
-									an isolated manner.
+									an isolated manner with Retrieval Augemented
+									Generation.
 								</Text>
 								<Flex
 									align="center"
@@ -621,7 +622,7 @@ export default function DashboardClient({ initialSpaces }: DashboardProps) {
 									}}
 								>
 									<TextArea
-										placeholder="Ask a question about your documents…"
+										placeholder="Ask about your documents…"
 										value={chatInput}
 										onChange={(e) =>
 											setChatInput(e.target.value)

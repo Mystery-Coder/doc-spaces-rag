@@ -4,7 +4,7 @@ import { Database } from "./supabase";
 
 let client: SupabaseClient | undefined;
 
-export function createClient() {
+export function createPublishableBrowserClient() {
 	if (!client) {
 		client = createBrowserClient<Database>(
 			process.env.NEXT_PUBLIC_SUPABASE_URL!,
