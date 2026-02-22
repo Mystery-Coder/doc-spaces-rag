@@ -2,9 +2,10 @@
 
 import { createServerSidePublishableClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
-
+import { GoogleGenAI } from "@google/genai";
 // import { getPath, getData } from "pdf-parse/worker";
 import { PDFParse } from "pdf-parse";
+import { Tables } from "@/lib/supabase/supabase";
 
 // PDFParse.setWorker(getData());
 // path is user_id/space_id/doc_id.pdf
@@ -75,8 +76,60 @@ async function indexUploadedDoc(
 		data: bufferDocumentPDF,
 	});
 
-	const res = await parser.getText({ first: 1 });
-	console.log(res.text);
+	const textRes = await parser.getText({ parsePageInfo: true });
+	// const imageRes = await parser.getImage({});
+
+	const dataToEmbed = textRes.pages;
+	// dataToEmbed is [ {text: "...", num: "..."}, ... ]
+
+	// TODO: OCR for the largest image of the page
+	// for (let page of imageRes.pages) {
+	// 	if(page.images.length > 0) {
+
+	// 		let largestImage = page.images[0]
+
+	// 		for(let image of page.images) {
+	// 			if((image.width*image.height) > (largestImage.width*largestImage.height)) {
+	// 				largestImage = image
+	// 			}
+	// 		}
+
+	// 	}
+	// }
+	const ai = new GoogleGenAI({});
+	const texts = dataToEmbed.map((data) => data.text);
+
+	const embedResponse = await ai.models.embedContent({
+		model: "gemini-embedding-001",
+		contents: texts,
+
+		config: {
+			taskType: "SEMANTIC_SIMILARITY",
+			outputDimensionality: 512,
+		},
+	});
+	console.log("Got embeddings");
+	const embeddings = embedResponse.embeddings?.map((e) => e.values);
+	if (!embeddings) {
+		throw new Error();
+	}
+	// const chunks: Tables<"chunks">[] = []
+	const chunks = [];
+	for (const [idx, page] of dataToEmbed.entries()) {
+		chunks.push({
+			content: page.text,
+			document_id: documentID,
+			embedding: Array.from(embeddings[idx]!),
+			page_no: page.num,
+			space_id: spaceID,
+			user_id: userID,
+		});
+	}
+	console.log("created chunks");
+
+	await supabaseSecretClient.from("chunks").insert(chunks);
+
+	console.log("inserted chunks");
 
 	await parser.destroy();
 }
