@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createPublishableBrowserClient } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/supabase";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 
 type Space = Tables<"spaces">;
 type Document = Tables<"documents">;
@@ -33,8 +34,13 @@ interface DashboardState {
 	refetchSpaces: () => Promise<void>;
 	createSpace: () => Promise<void>;
 
+	// Realtime
+	_realtimeChannel: RealtimeChannel | null;
+
 	// Actions – Documents
 	fetchDocuments: (spaceId: string) => Promise<void>;
+	subscribeToDocuments: (spaceId: string) => void;
+	unsubscribeDocuments: () => Promise<void>;
 
 	// Actions – Upload
 	setSelectedFile: (file: File | null) => void;
@@ -57,9 +63,13 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 	creating: false,
 
 	setSelectedSpaceId: (id) => {
+		get().unsubscribeDocuments();
 		set({ selectedSpaceId: id, messages: [], chatInput: "" });
-		if (id) get().fetchDocuments(id);
-		else set({ documents: [], docsLoading: false });
+		if (id) {
+			get().fetchDocuments(id); // subscription is managed inside fetchDocuments
+		} else {
+			set({ documents: [], docsLoading: false });
+		}
 	},
 
 	setDialogOpen: (open) => set({ dialogOpen: open }),
@@ -99,15 +109,86 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 	// ── Documents ───────────────────────────────────────
 	documents: [],
 	docsLoading: false,
+	_realtimeChannel: null,
 
 	fetchDocuments: async (spaceId) => {
 		set({ docsLoading: true, messages: [] });
 		const supabase = createPublishableBrowserClient();
+		//RLS handles user check
 		const { data } = await supabase
 			.from("documents")
 			.select("*")
 			.eq("space_id", spaceId);
-		set({ documents: data ?? [], docsLoading: false });
+		const docs = data ?? [];
+		set({ documents: docs, docsLoading: false });
+		// Only open a realtime channel when there are documents still processing
+		if (docs.some((d) => d.processed === "processing")) {
+			get().subscribeToDocuments(spaceId);
+		}
+	},
+
+	subscribeToDocuments: (spaceId) => {
+		const supabase = createPublishableBrowserClient();
+		const channel = supabase
+			.channel(`documents:${spaceId}`)
+			.on(
+				"postgres_changes",
+				{
+					event: "*",
+					schema: "public",
+					table: "documents",
+					filter: `space_id=eq.${spaceId}`,
+				},
+				(payload) => {
+					set((s) => {
+						switch (payload.eventType) {
+							case "INSERT":
+								return {
+									documents: [
+										...s.documents,
+										payload.new as Document,
+									],
+								};
+							case "UPDATE":
+								return {
+									documents: s.documents.map((d) =>
+										d.id === (payload.new as Document).id
+											? (payload.new as Document)
+											: d,
+									),
+								};
+							case "DELETE":
+								return {
+									documents: s.documents.filter(
+										(d) =>
+											d.id !==
+											(payload.old as Document).id,
+									),
+								};
+							default:
+								return {};
+						}
+					});
+					// Auto-unsubscribe once every doc has settled (no one is still processing)
+					if (payload.eventType !== "INSERT") {
+						const stillProcessing = get().documents.some(
+							(d) => d.processed === "processing",
+						);
+						if (!stillProcessing) get().unsubscribeDocuments();
+					}
+				},
+			)
+			.subscribe();
+		set({ _realtimeChannel: channel });
+	},
+
+	unsubscribeDocuments: async () => {
+		const channel = get()._realtimeChannel;
+		if (channel) {
+			const supabase = createPublishableBrowserClient();
+			await supabase.removeChannel(channel);
+			set({ _realtimeChannel: null });
+		}
 	},
 
 	// ── Upload ──────────────────────────────────────────
@@ -155,6 +236,8 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 	hydrate: (spaces) => {
 		const firstId = spaces[0]?.id ?? null;
 		set({ spaces, selectedSpaceId: firstId });
-		if (firstId) get().fetchDocuments(firstId);
+		if (firstId) {
+			get().fetchDocuments(firstId); // subscription is managed inside fetchDocuments
+		}
 	},
 }));

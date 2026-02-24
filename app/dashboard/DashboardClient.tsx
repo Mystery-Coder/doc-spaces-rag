@@ -26,10 +26,16 @@ export default function DashboardClient({ initialSpaces }: DashboardProps) {
 	const docsLoading = useDashboardStore((s) => s.docsLoading);
 	const documents = useDashboardStore((s) => s.documents);
 	const hydrate = useDashboardStore((s) => s.hydrate);
+	const unsubscribeDocuments = useDashboardStore(
+		(s) => s.unsubscribeDocuments,
+	);
 
 	// Hydrate store with server-fetched spaces on mount
 	useEffect(() => {
 		hydrate(initialSpaces);
+		return () => {
+			unsubscribeDocuments();
+		};
 	}, []);
 
 	// Redirect unauthenticated users

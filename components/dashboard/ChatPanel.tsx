@@ -1,18 +1,45 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Box, Button, Flex, Spinner, Text, TextArea } from "@radix-ui/themes";
+import { useEffect, useRef, useState } from "react";
+import {
+	Box,
+	Button,
+	Dialog,
+	Flex,
+	Spinner,
+	Text,
+	TextArea,
+} from "@radix-ui/themes";
 import { useDashboardStore } from "@/lib/stores/dashboard";
+import { uploadDoc } from "@/app/actions/upload";
 
 export default function ChatPanel() {
 	const chatScrollRef = useRef<HTMLDivElement>(null);
+	const fileInputRef = useRef<HTMLInputElement>(null);
+
+	const [uploadOpen, setUploadOpen] = useState(false);
+	const [uploadFile, setUploadFile] = useState<File | null>(null);
+	const [uploading, setUploading] = useState(false);
 
 	const documents = useDashboardStore((s) => s.documents);
+	const selectedSpaceId = useDashboardStore((s) => s.selectedSpaceId);
 	const messages = useDashboardStore((s) => s.messages);
 	const chatInput = useDashboardStore((s) => s.chatInput);
 	const chatLoading = useDashboardStore((s) => s.chatLoading);
 	const setChatInput = useDashboardStore((s) => s.setChatInput);
 	const sendMessage = useDashboardStore((s) => s.sendMessage);
+	const subscribeToDocuments = useDashboardStore(
+		(s) => s.subscribeToDocuments,
+	);
+	const fetchDocuments = useDashboardStore((s) => s.fetchDocuments);
+
+	const processedCount = documents.filter(
+		(d) => d.processed === "processed",
+	).length;
+	const processingCount = documents.filter(
+		(d) => d.processed === "processing",
+	).length;
+	const canChat = processedCount > 0;
 
 	// Auto-scroll chat to bottom on new messages
 	useEffect(() => {
@@ -21,6 +48,21 @@ export default function ChatPanel() {
 			behavior: "smooth",
 		});
 	}, [messages]);
+
+	const handleUploadSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+		e.preventDefault();
+		if (!uploadFile || !selectedSpaceId) return;
+		setUploading(true);
+		// Subscribe before upload so we catch the INSERT + processing updates
+		subscribeToDocuments(selectedSpaceId);
+		const formData = new FormData(e.currentTarget);
+		await uploadDoc(formData);
+		setUploadFile(null);
+		setUploading(false);
+		setUploadOpen(false);
+		// Re-fetch to sync store; subscription stays open (auto-closes when done)
+		fetchDocuments(selectedSpaceId);
+	};
 
 	return (
 		<Flex direction="column" style={{ flex: 1, overflow: "hidden" }}>
@@ -44,17 +86,42 @@ export default function ChatPanel() {
 						gap="2"
 						style={{ flex: 1, marginTop: "20%" }}
 					>
-						<Text
-							size="3"
-							weight="medium"
-							style={{ color: "var(--gray-11)" }}
-						>
-							{documents.length} document
-							{documents.length !== 1 ? "s" : ""} loaded
-						</Text>
-						<Text size="2" color="gray">
-							Ask anything about your documents.
-						</Text>
+						{canChat ? (
+							<>
+								<Text
+									size="3"
+									weight="medium"
+									style={{ color: "var(--gray-11)" }}
+								>
+									{processedCount} of {documents.length}{" "}
+									document
+									{documents.length !== 1 ? "s" : ""} ready
+								</Text>
+								<Text size="2" color="gray">
+									Ask anything about your documents.
+								</Text>
+							</>
+						) : (
+							<>
+								<Spinner size="2" />
+								<Text
+									size="3"
+									weight="medium"
+									style={{ color: "var(--gray-11)" }}
+								>
+									Indexing{" "}
+									{processingCount > 0
+										? processingCount
+										: documents.length}{" "}
+									document
+									{documents.length !== 1 ? "s" : ""}…
+								</Text>
+								<Text size="2" color="gray">
+									Chat will unlock once at least one document
+									is indexed.
+								</Text>
+							</>
+						)}
 					</Flex>
 				)}
 
@@ -112,25 +179,104 @@ export default function ChatPanel() {
 				style={{ borderTop: "1px solid var(--gray-4)" }}
 			>
 				<TextArea
-					placeholder="Ask about your documents…"
+					placeholder={
+						canChat
+							? "Ask about your documents…"
+							: "Waiting for documents to finish indexing…"
+					}
 					value={chatInput}
 					onChange={(e) => setChatInput(e.target.value)}
 					onKeyDown={(e) => {
 						if (e.key === "Enter" && !e.shiftKey) {
 							e.preventDefault();
-							sendMessage();
+							if (canChat) sendMessage();
 						}
 					}}
 					style={{ flex: 1, minHeight: 40, resize: "none" }}
-					disabled={chatLoading}
+					disabled={chatLoading || !canChat}
 				/>
-				<Button
-					onClick={sendMessage}
-					disabled={!chatInput.trim() || chatLoading}
-					style={{ alignSelf: "flex-end" }}
-				>
-					Send
-				</Button>
+				<Flex direction={"column"} gap={"2"}>
+					{/* Upload dialog */}
+					<Dialog.Root
+						open={uploadOpen}
+						onOpenChange={(open) => {
+							setUploadOpen(open);
+							if (!open) setUploadFile(null);
+						}}
+					>
+						<Dialog.Trigger>
+							<Button variant="soft">Upload Doc</Button>
+						</Dialog.Trigger>
+
+						<Dialog.Content maxWidth="360px">
+							<Dialog.Title>Upload Document</Dialog.Title>
+							<Dialog.Description size="2" mb="4" color="gray">
+								Add a PDF to this space.
+							</Dialog.Description>
+
+							<form onSubmit={handleUploadSubmit}>
+								<Flex direction="column" gap="3">
+									<input
+										ref={fileInputRef}
+										type="file"
+										name="file"
+										accept=".pdf"
+										style={{ display: "none" }}
+										onChange={(e) =>
+											setUploadFile(
+												e.target.files?.[0] ?? null,
+											)
+										}
+									/>
+									<input
+										type="hidden"
+										name="spaceId"
+										value={selectedSpaceId ?? ""}
+									/>
+									<Button
+										type="button"
+										variant="soft"
+										color="gray"
+										onClick={() =>
+											fileInputRef.current?.click()
+										}
+									>
+										{uploadFile
+											? uploadFile.name
+											: "Choose PDF"}
+									</Button>
+									<Flex gap="2" justify="end">
+										<Dialog.Close>
+											<Button
+												variant="soft"
+												color="gray"
+												type="button"
+											>
+												Cancel
+											</Button>
+										</Dialog.Close>
+										<Button
+											type="submit"
+											disabled={!uploadFile || uploading}
+										>
+											{uploading
+												? "Uploading…"
+												: "Upload"}
+										</Button>
+									</Flex>
+								</Flex>
+							</form>
+						</Dialog.Content>
+					</Dialog.Root>
+
+					<Button
+						onClick={sendMessage}
+						disabled={!chatInput.trim() || chatLoading || !canChat}
+						style={{ alignSelf: "flex-end" }}
+					>
+						Send
+					</Button>
+				</Flex>
 			</Flex>
 		</Flex>
 	);

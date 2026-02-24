@@ -18,12 +18,14 @@ export async function uploadDoc(formData: FormData) {
 	const space_id = formData.get("spaceId") as string;
 	const file = formData.get("file") as File;
 
+	// Upsert operation to get the document ID after insert
 	const { data: document, error: dbError } = await supabase
 		.from("documents")
 		.upsert({
 			user_id: user?.id,
 			space_id,
 			document_name: file.name,
+			processed: "processing",
 		})
 		.select("id");
 
@@ -129,6 +131,12 @@ async function indexUploadedDoc(
 
 	await supabaseSecretClient.from("chunks").insert(chunks);
 
+	await supabaseSecretClient
+		.from("documents")
+		.update({
+			processed: "processed",
+		})
+		.eq("id", documentID);
 	console.log("inserted chunks");
 
 	await parser.destroy();
