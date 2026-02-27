@@ -204,9 +204,9 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 	clearMessages: () => set({ messages: [] }),
 
 	sendMessage: async () => {
-		const { chatInput, chatLoading } = get();
+		const { chatInput, chatLoading, selectedSpaceId } = get();
 		const content = chatInput.trim();
-		if (!content || chatLoading) return;
+		if (!content || chatLoading || !selectedSpaceId) return;
 
 		set((s) => ({
 			chatInput: "",
@@ -215,18 +215,54 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 		}));
 
 		try {
-			// TODO: call RAG API endpoint with selectedSpaceId + content
+			const response = await fetch("/api/chat", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					query: content,
+					spaceId: selectedSpaceId,
+				}),
+			});
+
+			if (!response.ok) throw new Error(await response.text());
+			if (!response.body) throw new Error("No response body");
+
+			// Add an empty assistant message to stream into
+			set((s) => ({
+				messages: [
+					...s.messages,
+					{ role: "assistant" as const, content: "" },
+				],
+			}));
+
+			const reader = response.body.getReader();
+			const decoder = new TextDecoder();
+
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				const chunk = decoder.decode(value, { stream: true });
+				set((s) => {
+					const msgs = [...s.messages];
+					const last = msgs[msgs.length - 1];
+					msgs[msgs.length - 1] = {
+						...last,
+						content: last.content + chunk,
+					};
+					return { messages: msgs };
+				});
+			}
+		} catch (e) {
+			console.error(e);
 			set((s) => ({
 				messages: [
 					...s.messages,
 					{
 						role: "assistant" as const,
-						content: "(RAG response coming soon)",
+						content: "Something went wrong. Please try again.",
 					},
 				],
 			}));
-		} catch (e) {
-			console.error(e);
 		} finally {
 			set({ chatLoading: false });
 		}

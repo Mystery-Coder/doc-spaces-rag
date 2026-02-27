@@ -151,7 +151,21 @@ export type Database = {
 			[_ in never]: never;
 		};
 		Functions: {
-			[_ in never]: never;
+			match_chunks: {
+				Args: {
+					match_count: number;
+					match_threshold: number;
+					p_space_id: string;
+					query_embedding: string;
+				};
+				Returns: {
+					content: string;
+					file_name: string;
+					id: string;
+					page_no: number;
+					similarity: number;
+				}[];
+			};
 		};
 		Enums: {
 			[_ in never]: never;

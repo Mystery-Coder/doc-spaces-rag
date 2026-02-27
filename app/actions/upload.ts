@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { GoogleGenAI } from "@google/genai";
 // import { getPath, getData } from "pdf-parse/worker";
 import { PDFParse } from "pdf-parse";
-import { Tables } from "@/lib/supabase/supabase";
+import { Database } from "@/lib/supabase/supabase";
 
 // PDFParse.setWorker(getData());
 // path is user_id/space_id/doc_id.pdf
@@ -59,7 +59,7 @@ async function indexUploadedDoc(
 ) {
 	// use SUPABASE_SECRET_KEY here
 
-	const supabaseSecretClient = createClient(
+	const supabaseSecretClient = createClient<Database>(
 		process.env.NEXT_PUBLIC_SUPABASE_URL!,
 		process.env.SUPABASE_SECRET_KEY!,
 	);
@@ -121,7 +121,7 @@ async function indexUploadedDoc(
 		chunks.push({
 			content: page.text,
 			document_id: documentID,
-			embedding: Array.from(embeddings[idx]!),
+			embedding: JSON.stringify(embeddings[idx]!),
 			page_no: page.num,
 			space_id: spaceID,
 			user_id: userID,
