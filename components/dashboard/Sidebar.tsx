@@ -12,7 +12,7 @@ import {
 	Text,
 	TextField,
 } from "@radix-ui/themes";
-import { signOut } from "@/app/actions/auth";
+import { signOut } from "@/lib/actions/auth";
 import { useDashboardStore } from "@/lib/stores/dashboard";
 
 interface SidebarProps {

@@ -3,12 +3,10 @@
 import { createServerSidePublishableClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
 import { GoogleGenAI } from "@google/genai";
-// import { getPath, getData } from "pdf-parse/worker";
-import { PDFParse } from "pdf-parse";
+
+import { extractText } from "unpdf";
 import { Database } from "@/lib/supabase/supabase";
 
-// PDFParse.setWorker(getData());
-// path is user_id/space_id/doc_id.pdf
 export async function uploadDoc(formData: FormData) {
 	const supabase = await createServerSidePublishableClient();
 	const {
@@ -35,7 +33,10 @@ export async function uploadDoc(formData: FormData) {
 
 	const { error: storageError } = await supabase.storage
 		.from("Documents RAG")
-		.upload(storagePath, file, { upsert: true });
+		.upload(storagePath, file, {
+			upsert: true,
+			contentType: "application/pdf",
+		});
 
 	if (storageError) throw new Error(storageError.message);
 
@@ -64,8 +65,6 @@ async function indexUploadedDoc(
 		process.env.SUPABASE_SECRET_KEY!,
 	);
 
-	// const {data: {space_id, user_id}} = await supabaseSecretClient.from("documents").select("space_id, user_id").eq("id", documentID)
-
 	const { data: documentPDF, error } = await supabaseSecretClient.storage
 		.from("Documents RAG")
 		.download(`${userID}/${spaceID}/${documentID}.pdf`);
@@ -74,30 +73,23 @@ async function indexUploadedDoc(
 		throw new Error(error.message);
 	}
 	const bufferDocumentPDF = await documentPDF.arrayBuffer();
-	const parser = new PDFParse({
-		data: bufferDocumentPDF,
-	});
 
-	const textRes = await parser.getText({ parsePageInfo: true });
-	// const imageRes = await parser.getImage({});
+	const textRes = await extractText(new Uint8Array(bufferDocumentPDF));
 
-	const dataToEmbed = textRes.pages;
-	// dataToEmbed is [ {text: "...", num: "..."}, ... ]
+	const dataToEmbed: {
+		text: string;
+		pageNumber: number;
+	}[] = [];
 
-	// TODO: OCR for the largest image of the page
-	// for (let page of imageRes.pages) {
-	// 	if(page.images.length > 0) {
+	for (const [idx, text] of textRes.text.entries()) {
+		if (text !== "") {
+			dataToEmbed.push({
+				text,
+				pageNumber: idx + 1,
+			});
+		}
+	}
 
-	// 		let largestImage = page.images[0]
-
-	// 		for(let image of page.images) {
-	// 			if((image.width*image.height) > (largestImage.width*largestImage.height)) {
-	// 				largestImage = image
-	// 			}
-	// 		}
-
-	// 	}
-	// }
 	const ai = new GoogleGenAI({});
 	const texts = dataToEmbed.map((data) => data.text);
 
@@ -115,14 +107,14 @@ async function indexUploadedDoc(
 	if (!embeddings) {
 		throw new Error();
 	}
-	// const chunks: Tables<"chunks">[] = []
+
 	const chunks = [];
 	for (const [idx, page] of dataToEmbed.entries()) {
 		chunks.push({
 			content: page.text,
 			document_id: documentID,
-			embedding: JSON.stringify(embeddings[idx]!),
-			page_no: page.num,
+			embedding: JSON.stringify(embeddings[idx]),
+			page_no: page.pageNumber,
 			space_id: spaceID,
 			user_id: userID,
 		});
@@ -138,6 +130,4 @@ async function indexUploadedDoc(
 		})
 		.eq("id", documentID);
 	console.log("inserted chunks");
-
-	await parser.destroy();
 }

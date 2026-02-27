@@ -1,17 +1,61 @@
 "use client";
 
-import { useRef } from "react";
-import { Button, Flex, Text } from "@radix-ui/themes";
-import { uploadDoc } from "@/app/actions/upload";
+import { useRef, useState } from "react";
+import { Button, Flex, Spinner, Text } from "@radix-ui/themes";
+import { uploadDoc } from "@/lib/actions/upload";
 import { useDashboardStore } from "@/lib/stores/dashboard";
 
 export default function UploadPanel() {
 	const fileInputRef = useRef<HTMLInputElement>(null);
-	const formRef = useRef<HTMLFormElement>(null);
+
+	const [uploading, setUploading] = useState(false);
 
 	const selectedSpaceId = useDashboardStore((s) => s.selectedSpaceId);
 	const selectedFile = useDashboardStore((s) => s.selectedFile);
 	const setSelectedFile = useDashboardStore((s) => s.setSelectedFile);
+	const subscribeToDocuments = useDashboardStore(
+		(s) => s.subscribeToDocuments,
+	);
+	const fetchDocuments = useDashboardStore((s) => s.fetchDocuments);
+
+	const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+		e.preventDefault();
+		if (!selectedFile || !selectedSpaceId) return;
+		setUploading(true);
+		// Subscribe before upload so we catch the INSERT + processing updates
+		subscribeToDocuments(selectedSpaceId);
+		const formData = new FormData(e.currentTarget);
+		await uploadDoc(formData);
+		setSelectedFile(null);
+		// Fetch to sync store → documents.length > 0 → switches to ChatPanel
+		await fetchDocuments(selectedSpaceId);
+		setUploading(false);
+	};
+
+	if (uploading) {
+		return (
+			<Flex
+				align="center"
+				justify="center"
+				direction="column"
+				gap="3"
+				style={{ flex: 1 }}
+			>
+				<Spinner size="3" />
+				<Text
+					size="3"
+					weight="medium"
+					style={{ color: "var(--gray-11)" }}
+				>
+					Uploading…
+				</Text>
+				<Text size="2" color="gray">
+					Your document is being uploaded and will start indexing
+					shortly.
+				</Text>
+			</Flex>
+		);
+	}
 
 	return (
 		<Flex
@@ -53,7 +97,7 @@ export default function UploadPanel() {
 					marginTop: 8,
 				}}
 			>
-				<form action={uploadDoc} ref={formRef}>
+				<form onSubmit={handleSubmit}>
 					<Flex direction="column" align="center" gap="2">
 						<input
 							ref={fileInputRef}

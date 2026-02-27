@@ -11,7 +11,7 @@ import {
 	TextArea,
 } from "@radix-ui/themes";
 import { useDashboardStore } from "@/lib/stores/dashboard";
-import { uploadDoc } from "@/app/actions/upload";
+import { uploadDoc } from "@/lib/actions/upload";
 
 export default function ChatPanel() {
 	const chatScrollRef = useRef<HTMLDivElement>(null);

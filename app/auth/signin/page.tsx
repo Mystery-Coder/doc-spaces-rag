@@ -23,7 +23,7 @@ import {
 	signInWithEmail,
 	signUpWithEmail,
 	signInWithGoogle,
-} from "@/app/actions/auth";
+} from "@/lib/actions/auth";
 
 function SignInForm() {
 	const searchParams = useSearchParams();
