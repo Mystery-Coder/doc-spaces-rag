@@ -1,11 +1,6 @@
 "use server";
 
 import { createServerSidePublishableClient } from "@/lib/supabase/server";
-import { createClient } from "@supabase/supabase-js";
-import { GoogleGenAI } from "@google/genai";
-
-import { extractText } from "unpdf";
-import { Database } from "@/lib/supabase/supabase";
 
 export async function uploadDoc(formData: FormData) {
 	const supabase = await createServerSidePublishableClient();
@@ -49,85 +44,30 @@ export async function uploadDoc(formData: FormData) {
 
 	if (dbError2) throw new Error(dbError2.message);
 	if (user) {
-		indexUploadedDoc(user.id, space_id, docId);
+		// Get the user's access token to authenticate the edge function call
+		const {
+			data: { session },
+		} = await supabase.auth.getSession();
+		const accessToken = session?.access_token;
+
+		if (!accessToken)
+			throw new Error("No active session to invoke edge function");
+
+		// Fire-and-forget: invoke the Edge Function asynchronously
+		const edgeFunctionUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/index-uploaded-doc`;
+		fetch(edgeFunctionUrl, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Authorization: `Bearer ${accessToken}`,
+			},
+			body: JSON.stringify({
+				userID: user.id,
+				spaceID: space_id,
+				documentID: docId,
+			}),
+		}).catch((err) =>
+			console.error("Edge function invocation failed:", err),
+		);
 	}
-}
-
-async function indexUploadedDoc(
-	userID: string,
-	spaceID: string,
-	documentID: string,
-) {
-	// use SUPABASE_SECRET_KEY here
-
-	const supabaseSecretClient = createClient<Database>(
-		process.env.NEXT_PUBLIC_SUPABASE_URL!,
-		process.env.SUPABASE_SECRET_KEY!,
-	);
-
-	const { data: documentPDF, error } = await supabaseSecretClient.storage
-		.from("Documents RAG")
-		.download(`${userID}/${spaceID}/${documentID}.pdf`);
-
-	if (error || !documentPDF) {
-		throw new Error(error.message);
-	}
-	const bufferDocumentPDF = await documentPDF.arrayBuffer();
-
-	const textRes = await extractText(new Uint8Array(bufferDocumentPDF));
-
-	const dataToEmbed: {
-		text: string;
-		pageNumber: number;
-	}[] = [];
-
-	for (const [idx, text] of textRes.text.entries()) {
-		if (text !== "") {
-			dataToEmbed.push({
-				text,
-				pageNumber: idx + 1,
-			});
-		}
-	}
-
-	const ai = new GoogleGenAI({});
-	const texts = dataToEmbed.map((data) => data.text);
-
-	const embedResponse = await ai.models.embedContent({
-		model: "gemini-embedding-001",
-		contents: texts,
-
-		config: {
-			taskType: "SEMANTIC_SIMILARITY",
-			outputDimensionality: 512,
-		},
-	});
-	console.log("Got embeddings");
-	const embeddings = embedResponse.embeddings?.map((e) => e.values);
-	if (!embeddings) {
-		throw new Error();
-	}
-
-	const chunks = [];
-	for (const [idx, page] of dataToEmbed.entries()) {
-		chunks.push({
-			content: page.text,
-			document_id: documentID,
-			embedding: JSON.stringify(embeddings[idx]),
-			page_no: page.pageNumber,
-			space_id: spaceID,
-			user_id: userID,
-		});
-	}
-	console.log("created chunks");
-
-	await supabaseSecretClient.from("chunks").insert(chunks);
-
-	await supabaseSecretClient
-		.from("documents")
-		.update({
-			processed: "processed",
-		})
-		.eq("id", documentID);
-	console.log("inserted chunks");
 }

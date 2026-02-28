@@ -3,7 +3,11 @@ import { createServerSidePublishableClient } from "@/lib/supabase/server";
 import { GoogleGenAI } from "@google/genai";
 
 export async function POST(req: NextRequest) {
-	const { query, spaceId, model = "gemini-2.5-flash" } = await req.json();
+	const {
+		query,
+		spaceId,
+		model = "gemini-3-flash-preview",
+	} = await req.json();
 
 	const supabase = await createServerSidePublishableClient();
 	const {
