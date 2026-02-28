@@ -28,9 +28,6 @@ export default function ChatPanel() {
 	const chatLoading = useDashboardStore((s) => s.chatLoading);
 	const setChatInput = useDashboardStore((s) => s.setChatInput);
 	const sendMessage = useDashboardStore((s) => s.sendMessage);
-	const subscribeToDocuments = useDashboardStore(
-		(s) => s.subscribeToDocuments,
-	);
 	const fetchDocuments = useDashboardStore((s) => s.fetchDocuments);
 
 	const processedCount = documents.filter(
@@ -53,15 +50,12 @@ export default function ChatPanel() {
 		e.preventDefault();
 		if (!uploadFile || !selectedSpaceId) return;
 		setUploading(true);
-		// Subscribe before upload so we catch the INSERT + processing updates
-		subscribeToDocuments(selectedSpaceId);
 		const formData = new FormData(e.currentTarget);
 		await uploadDoc(formData);
 		setUploadFile(null);
 		setUploading(false);
 		setUploadOpen(false);
-		// Re-fetch to sync store; subscription stays open (auto-closes when done)
-		fetchDocuments(selectedSpaceId);
+		if (selectedSpaceId) fetchDocuments(selectedSpaceId);
 	};
 
 	return (

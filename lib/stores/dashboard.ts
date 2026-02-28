@@ -39,7 +39,7 @@ interface DashboardState {
 
 	// Actions – Documents
 	fetchDocuments: (spaceId: string) => Promise<void>;
-	subscribeToDocuments: (spaceId: string) => void;
+	subscribeToDocuments: (spaceId: string) => Promise<void>;
 	unsubscribeDocuments: () => Promise<void>;
 
 	// Actions – Upload
@@ -114,72 +114,57 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 	fetchDocuments: async (spaceId) => {
 		set({ docsLoading: true, messages: [] });
 		const supabase = createPublishableBrowserClient();
-		//RLS handles user check
 		const { data } = await supabase
 			.from("documents")
 			.select("*")
 			.eq("space_id", spaceId);
 		const docs = data ?? [];
 		set({ documents: docs, docsLoading: false });
-		// Only open a realtime channel when there are documents still processing
+		// Only open a realtime channel if there are docs still processing,
+		// so chat unlocks automatically when indexing finishes.
+		await get().unsubscribeDocuments();
 		if (docs.some((d) => d.processed === "processing")) {
 			get().subscribeToDocuments(spaceId);
 		}
 	},
 
 	subscribeToDocuments: (spaceId) => {
-		const supabase = createPublishableBrowserClient();
-		const channel = supabase
-			.channel(`documents:${spaceId}`)
-			.on(
-				"postgres_changes",
-				{
-					event: "*",
-					schema: "public",
-					table: "documents",
-					filter: `space_id=eq.${spaceId}`,
-				},
-				(payload) => {
-					set((s) => {
-						switch (payload.eventType) {
-							case "INSERT":
-								return {
-									documents: [
-										...s.documents,
-										payload.new as Document,
-									],
-								};
-							case "UPDATE":
-								return {
-									documents: s.documents.map((d) =>
-										d.id === (payload.new as Document).id
-											? (payload.new as Document)
-											: d,
-									),
-								};
-							case "DELETE":
-								return {
-									documents: s.documents.filter(
-										(d) =>
-											d.id !==
-											(payload.old as Document).id,
-									),
-								};
-							default:
-								return {};
+		return new Promise((resolve) => {
+			const supabase = createPublishableBrowserClient();
+			const channel = supabase
+				.channel(`documents:${spaceId}`)
+				.on(
+					"postgres_changes",
+					{
+						event: "UPDATE",
+						schema: "public",
+						table: "documents",
+						filter: `space_id=eq.${spaceId}`,
+					},
+					async () => {
+						// Re-fetch on any update — simple and race-free.
+						// fetchDocuments will close the channel itself if nothing
+						// is processing anymore.
+						const supabase = createPublishableBrowserClient();
+						const { data } = await supabase
+							.from("documents")
+							.select("*")
+							.eq("space_id", spaceId);
+						const docs = data ?? [];
+						set({ documents: docs });
+						if (
+							docs.some((d) => d.processed === "processing") ===
+							false
+						) {
+							get().unsubscribeDocuments();
 						}
-					});
-					// Auto-unsubscribe once every doc has settled (no one is still processing)
-					if (payload.eventType !== "INSERT") {
-						const stillProcessing = get().documents.some(
-							(d) => d.processed === "processing",
-						);
-						if (!stillProcessing) get().unsubscribeDocuments();
-					}
-				},
-			)
-			.subscribe();
-		set({ _realtimeChannel: channel });
+					},
+				)
+				.subscribe((status) => {
+					if (status === "SUBSCRIBED") resolve();
+				});
+			set({ _realtimeChannel: channel });
+		});
 	},
 
 	unsubscribeDocuments: async () => {

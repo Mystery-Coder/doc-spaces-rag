@@ -13,21 +13,17 @@ export default function UploadPanel() {
 	const selectedSpaceId = useDashboardStore((s) => s.selectedSpaceId);
 	const selectedFile = useDashboardStore((s) => s.selectedFile);
 	const setSelectedFile = useDashboardStore((s) => s.setSelectedFile);
-	const subscribeToDocuments = useDashboardStore(
-		(s) => s.subscribeToDocuments,
-	);
 	const fetchDocuments = useDashboardStore((s) => s.fetchDocuments);
 
 	const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		if (!selectedFile || !selectedSpaceId) return;
 		setUploading(true);
-		// Subscribe before upload so we catch the INSERT + processing updates
-		subscribeToDocuments(selectedSpaceId);
 		const formData = new FormData(e.currentTarget);
 		await uploadDoc(formData);
 		setSelectedFile(null);
-		// Fetch to sync store → documents.length > 0 → switches to ChatPanel
+		// Await fetch so documents are in store before setUploading(false),
+		// which causes DashboardClient to switch from UploadPanel to ChatPanel.
 		await fetchDocuments(selectedSpaceId);
 		setUploading(false);
 	};
