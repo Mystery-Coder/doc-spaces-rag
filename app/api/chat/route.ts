@@ -1,13 +1,29 @@
 import { NextRequest } from "next/server";
 import { createServerSidePublishableClient } from "@/lib/supabase/server";
 import { GoogleGenAI } from "@google/genai";
+import { OpenRouter } from "@openrouter/sdk";
+
+export const AVAILABLE_MODELS = [
+	{
+		id: "qwen/qwen3-vl-235b-a22b-thinking",
+		label: "Qwen 3 VL 235B Thinking",
+	},
+	{ id: "qwen/qwen3-vl-30b-a3b-thinking", label: "Qwen 3 VL 30B Thinking" },
+	{ id: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2" },
+	{ id: "openai/gpt-120b", label: "GPT-120B" },
+	{ id: "x-ai/grok-4.1-fast", label: "Grok 4.1 Fast" },
+	{ id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B" },
+] as const;
+
+export type ModelId = (typeof AVAILABLE_MODELS)[number]["id"];
+
+const VALID_MODEL_IDS = new Set<string>(AVAILABLE_MODELS.map((m) => m.id));
 
 export async function POST(req: NextRequest) {
-	const {
-		query,
-		spaceId,
-		model = "gemini-3-flash-preview",
-	} = await req.json();
+	const { query, spaceId, model = AVAILABLE_MODELS[0].id } = await req.json();
+
+	if (!VALID_MODEL_IDS.has(model))
+		return new Response("Invalid model", { status: 400 });
 
 	const supabase = await createServerSidePublishableClient();
 	const {
@@ -16,6 +32,9 @@ export async function POST(req: NextRequest) {
 	if (!user) return new Response("Unauthorized", { status: 401 });
 
 	const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+	const openrouter = new OpenRouter({
+		apiKey: process.env.OPENROUTER_API_KEY!,
+	});
 
 	const embedRes = await ai.models.embedContent({
 		model: "gemini-embedding-001",
@@ -51,24 +70,27 @@ export async function POST(req: NextRequest) {
 
 	const prompt = context
 		? `You are a helpful assistant. Answer the user's question using only the document context below and 		
-		cite the doc and page number. If the answer isn't in the context, say so and answer 
+		cite the doc and page number as [<DOC NAME> - <PAGE NUMBER>]. If the answer isn't in the context, say so and answer 
 		with your own available knowledge.
 		Context:
 		${context}
 		Question: ${query}`
-		: `You are a helpful assistant. No relevant document context was found. Let the user know that tehre wasnt document context and answer 
+		: `You are a helpful assistant. No relevant document context was found. Let the user know that there wasnt document context and answer 
 		with your own available knowledge.\n\nQuestion: ${query}`;
 
 	const stream = new ReadableStream({
 		async start(controller) {
 			const encoder = new TextEncoder();
 			try {
-				const result = await ai.models.generateContentStream({
-					model,
-					contents: prompt,
+				const completion = await openrouter.chat.send({
+					chatGenerationParams: {
+						model,
+						messages: [{ role: "user", content: prompt }],
+						stream: true,
+					},
 				});
-				for await (const chunk of result) {
-					const text = chunk.text ?? "";
+				for await (const chunk of completion) {
+					const text = chunk.choices?.[0]?.delta?.content ?? "";
 					if (text) controller.enqueue(encoder.encode(text));
 				}
 			} catch (e) {

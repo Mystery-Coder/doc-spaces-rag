@@ -6,11 +6,13 @@ import {
 	Button,
 	Dialog,
 	Flex,
+	Select,
 	Spinner,
 	Text,
 	TextArea,
 } from "@radix-ui/themes";
-import { useDashboardStore } from "@/lib/stores/dashboard";
+import { useDashboardStore, AVAILABLE_MODELS } from "@/lib/stores/dashboard";
+import type { ModelId } from "@/lib/stores/dashboard";
 import { uploadDoc } from "@/lib/actions/upload";
 
 export default function ChatPanel() {
@@ -29,6 +31,8 @@ export default function ChatPanel() {
 	const setChatInput = useDashboardStore((s) => s.setChatInput);
 	const sendMessage = useDashboardStore((s) => s.sendMessage);
 	const fetchDocuments = useDashboardStore((s) => s.fetchDocuments);
+	const selectedModel = useDashboardStore((s) => s.selectedModel);
+	const setSelectedModel = useDashboardStore((s) => s.setSelectedModel);
 
 	const processedCount = documents.filter(
 		(d) => d.processed === "processed",
@@ -46,7 +50,9 @@ export default function ChatPanel() {
 		});
 	}, [messages]);
 
-	const handleUploadSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+	const handleUploadSubmit = async (
+		e: React.SubmitEvent<HTMLFormElement>,
+	) => {
 		e.preventDefault();
 		if (!uploadFile || !selectedSpaceId) return;
 		setUploading(true);
@@ -166,110 +172,139 @@ export default function ChatPanel() {
 
 			{/* Input bar */}
 			<Flex
-				gap="2"
-				align="end"
+				direction="column"
 				px="5"
-				py="4"
+				py="3"
+				gap="1"
 				style={{ borderTop: "1px solid var(--gray-4)" }}
 			>
-				<TextArea
-					placeholder={
-						canChat
-							? "Ask about your documents…"
-							: "Waiting for documents to finish indexing…"
-					}
-					value={chatInput}
-					onChange={(e) => setChatInput(e.target.value)}
-					onKeyDown={(e) => {
-						if (e.key === "Enter" && !e.shiftKey) {
-							e.preventDefault();
-							if (canChat) sendMessage();
+				{/* Model selector – compact */}
+				<Select.Root
+					size="1"
+					value={selectedModel}
+					onValueChange={(v) => setSelectedModel(v as ModelId)}
+				>
+					<Select.Trigger
+						variant="ghost"
+						style={{ alignSelf: "flex-start", fontSize: 12 }}
+					/>
+					<Select.Content position="popper" side="top">
+						{AVAILABLE_MODELS.map((m) => (
+							<Select.Item key={m.id} value={m.id}>
+								{m.label}
+							</Select.Item>
+						))}
+					</Select.Content>
+				</Select.Root>
+
+				<Flex gap="2" align="end">
+					<TextArea
+						placeholder={
+							canChat
+								? "Ask about your documents…"
+								: "Waiting for documents to finish indexing…"
 						}
-					}}
-					style={{ flex: 1, minHeight: 40, resize: "none" }}
-					disabled={chatLoading || !canChat}
-				/>
-				<Flex direction={"column"} gap={"2"}>
-					{/* Upload dialog */}
-					<Dialog.Root
-						open={uploadOpen}
-						onOpenChange={(open) => {
-							setUploadOpen(open);
-							if (!open) setUploadFile(null);
+						value={chatInput}
+						onChange={(e) => setChatInput(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter" && !e.shiftKey) {
+								e.preventDefault();
+								if (canChat) sendMessage();
+							}
 						}}
-					>
-						<Dialog.Trigger>
-							<Button variant="soft">Upload Doc</Button>
-						</Dialog.Trigger>
+						style={{ flex: 1, minHeight: 40, resize: "none" }}
+						disabled={chatLoading || !canChat}
+					/>
+					<Flex direction={"column"} gap={"2"}>
+						{/* Upload dialog */}
+						<Dialog.Root
+							open={uploadOpen}
+							onOpenChange={(open) => {
+								setUploadOpen(open);
+								if (!open) setUploadFile(null);
+							}}
+						>
+							<Dialog.Trigger>
+								<Button variant="soft">Upload Doc</Button>
+							</Dialog.Trigger>
 
-						<Dialog.Content maxWidth="360px">
-							<Dialog.Title>Upload Document</Dialog.Title>
-							<Dialog.Description size="2" mb="4" color="gray">
-								Add a PDF to this space.
-							</Dialog.Description>
+							<Dialog.Content maxWidth="360px">
+								<Dialog.Title>Upload Document</Dialog.Title>
+								<Dialog.Description
+									size="2"
+									mb="4"
+									color="gray"
+								>
+									Add a PDF to this space.
+								</Dialog.Description>
 
-							<form onSubmit={handleUploadSubmit}>
-								<Flex direction="column" gap="3">
-									<input
-										ref={fileInputRef}
-										type="file"
-										name="file"
-										accept=".pdf"
-										style={{ display: "none" }}
-										onChange={(e) =>
-											setUploadFile(
-												e.target.files?.[0] ?? null,
-											)
-										}
-									/>
-									<input
-										type="hidden"
-										name="spaceId"
-										value={selectedSpaceId ?? ""}
-									/>
-									<Button
-										type="button"
-										variant="soft"
-										color="gray"
-										onClick={() =>
-											fileInputRef.current?.click()
-										}
-									>
-										{uploadFile
-											? uploadFile.name
-											: "Choose PDF"}
-									</Button>
-									<Flex gap="2" justify="end">
-										<Dialog.Close>
-											<Button
-												variant="soft"
-												color="gray"
-												type="button"
-											>
-												Cancel
-											</Button>
-										</Dialog.Close>
+								<form onSubmit={handleUploadSubmit}>
+									<Flex direction="column" gap="3">
+										<input
+											ref={fileInputRef}
+											type="file"
+											name="file"
+											accept=".pdf"
+											style={{ display: "none" }}
+											onChange={(e) =>
+												setUploadFile(
+													e.target.files?.[0] ?? null,
+												)
+											}
+										/>
+										<input
+											type="hidden"
+											name="spaceId"
+											value={selectedSpaceId ?? ""}
+										/>
 										<Button
-											type="submit"
-											disabled={!uploadFile || uploading}
+											type="button"
+											variant="soft"
+											color="gray"
+											onClick={() =>
+												fileInputRef.current?.click()
+											}
 										>
-											{uploading
-												? "Uploading…"
-												: "Upload"}
+											{uploadFile
+												? uploadFile.name
+												: "Choose PDF"}
 										</Button>
+										<Flex gap="2" justify="end">
+											<Dialog.Close>
+												<Button
+													variant="soft"
+													color="gray"
+													type="button"
+												>
+													Cancel
+												</Button>
+											</Dialog.Close>
+											<Button
+												type="submit"
+												disabled={
+													!uploadFile || uploading
+												}
+											>
+												{uploading
+													? "Uploading…"
+													: "Upload"}
+											</Button>
+										</Flex>
 									</Flex>
-								</Flex>
-							</form>
-						</Dialog.Content>
-					</Dialog.Root>
+								</form>
+							</Dialog.Content>
+						</Dialog.Root>
 
-					<Button
-						onClick={sendMessage}
-						disabled={!chatInput.trim() || chatLoading || !canChat}
-						style={{ alignSelf: "flex-end" }}
-					>
-						Send
-					</Button>
+						<Button
+							onClick={sendMessage}
+							disabled={
+								!chatInput.trim() || chatLoading || !canChat
+							}
+							style={{ alignSelf: "flex-end" }}
+						>
+							Send
+						</Button>
+					</Flex>
 				</Flex>
 			</Flex>
 		</Flex>

@@ -15,7 +15,7 @@ export default function UploadPanel() {
 	const setSelectedFile = useDashboardStore((s) => s.setSelectedFile);
 	const fetchDocuments = useDashboardStore((s) => s.fetchDocuments);
 
-	const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+	const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		if (!selectedFile || !selectedSpaceId) return;
 		setUploading(true);

@@ -7,6 +7,20 @@ type Space = Tables<"spaces">;
 type Document = Tables<"documents">;
 type Message = { role: "user" | "assistant"; content: string };
 
+export const AVAILABLE_MODELS = [
+	{
+		id: "qwen/qwen3-vl-235b-a22b-thinking",
+		label: "Qwen 3 VL 235B Thinking",
+	},
+	{ id: "qwen/qwen3-vl-30b-a3b-thinking", label: "Qwen 3 VL 30B Thinking" },
+	{ id: "deepseek/deepseek-v3.2", label: "DeepSeek V3.2" },
+	{ id: "openai/gpt-120b", label: "GPT-120B" },
+	{ id: "x-ai/grok-4.1-fast", label: "Grok 4.1 Fast" },
+	{ id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B" },
+] as const;
+
+export type ModelId = (typeof AVAILABLE_MODELS)[number]["id"];
+
 interface DashboardState {
 	// Spaces
 	spaces: Space[];
@@ -26,6 +40,7 @@ interface DashboardState {
 	messages: Message[];
 	chatInput: string;
 	chatLoading: boolean;
+	selectedModel: ModelId;
 
 	// Actions – Spaces
 	setSelectedSpaceId: (id: string | null) => void;
@@ -47,6 +62,7 @@ interface DashboardState {
 
 	// Actions – Chat
 	setChatInput: (input: string) => void;
+	setSelectedModel: (model: ModelId) => void;
 	sendMessage: () => Promise<void>;
 	clearMessages: () => void;
 
@@ -184,12 +200,15 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 	messages: [],
 	chatInput: "",
 	chatLoading: false,
+	selectedModel: AVAILABLE_MODELS[0].id,
 
 	setChatInput: (input) => set({ chatInput: input }),
+	setSelectedModel: (model) => set({ selectedModel: model }),
 	clearMessages: () => set({ messages: [] }),
 
 	sendMessage: async () => {
-		const { chatInput, chatLoading, selectedSpaceId } = get();
+		const { chatInput, chatLoading, selectedSpaceId, selectedModel } =
+			get();
 		const content = chatInput.trim();
 		if (!content || chatLoading || !selectedSpaceId) return;
 
@@ -206,6 +225,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
 				body: JSON.stringify({
 					query: content,
 					spaceId: selectedSpaceId,
+					model: selectedModel,
 				}),
 			});
 
