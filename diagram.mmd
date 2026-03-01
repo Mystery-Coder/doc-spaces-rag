@@ -1,0 +1,44 @@
+flowchart TD
+    User([User])
+
+    subgraph Auth["Auth"]
+        Supabase_Auth[Supabase Auth]
+    end
+
+    subgraph UploadFlow["Upload Flow"]
+        Upload[Upload PDF] --> Storage[Supabase Storage]
+        Storage --> EdgeFn[Edge Function<br/>index-uploaded-doc]
+        EdgeFn --> unpdf[unpdf<br/>Page Text Extraction]
+        unpdf --> Gemini_Embed1[Gemini<br/>gemini-embedding-001<br/>512-D Vectors]
+        Gemini_Embed1 --> Chunks[(Supabase<br/>chunks table)]
+    end
+
+    subgraph QueryFlow["Query Flow"]
+        Query[User Query] --> Gemini_Embed2[Gemini<br/>gemini-embedding-001]
+        Gemini_Embed2 --> VectorSearch[Vector Similarity Search]
+        VectorSearch --> Chunks
+        Chunks --> Context[Relevant Chunks]
+        Context --> Gemini_LLM[Gemini LLM]
+        Query --> Gemini_LLM
+        Gemini_LLM --> Response[Grounded Response]
+    end
+
+    User --> Auth
+    User --> Upload
+    User --> Query
+    Response --> User
+
+    style User fill:#6366f1,color:#fff,stroke:#4338ca
+    style Upload fill:#0ea5e9,color:#fff,stroke:#0284c7
+    style Storage fill:#0ea5e9,color:#fff,stroke:#0284c7
+    style EdgeFn fill:#0ea5e9,color:#fff,stroke:#0284c7
+    style unpdf fill:#0ea5e9,color:#fff,stroke:#0284c7
+    style Gemini_Embed1 fill:#8b5cf6,color:#fff,stroke:#7c3aed
+    style Chunks fill:#10b981,color:#fff,stroke:#059669
+    style Query fill:#f59e0b,color:#fff,stroke:#d97706
+    style Gemini_Embed2 fill:#8b5cf6,color:#fff,stroke:#7c3aed
+    style VectorSearch fill:#10b981,color:#fff,stroke:#059669
+    style Context fill:#10b981,color:#fff,stroke:#059669
+    style Gemini_LLM fill:#8b5cf6,color:#fff,stroke:#7c3aed
+    style Response fill:#f59e0b,color:#fff,stroke:#d97706
+    style Supabase_Auth fill:#0ea5e9,color:#fff,stroke:#0284c7
